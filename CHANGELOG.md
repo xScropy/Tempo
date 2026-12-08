@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.0 — 2026-12-08
+
+Added
+- **Tiny mini timer.** The always-on-top mini window can now be dragged down to a 50×50 bubble showing the minutes left and a progress ring. Click it to pause or resume, double-click to return to the full window. More controls come back as the window gets bigger. The mini window has no title bar; drag it from anywhere.
+- **Flip clock.** The focus timer can be shown as paper flip cards that fold over as the time changes. Switch between flip and digital on the Focus page or in Settings → Appearance → Focus clock.
+- **Monthly performance and top days.** Analytics shows focus time for each of the last 12 months, with a comparison to last month, and a *Top days* table with each day's full total, its sessions and its longest session. A new *Best day* figure sits in the summary row.
+- **Streaks.**
+  - A daily focus goal (Settings, 25 minutes by default) decides which days count.
+  - The Rewards page has a streak card with today's progress, the next milestone and a month calendar of kept, frozen and missed days.
+  - Streak freezes cost 30 tokens (hold up to 2) and cover a missed day automatically.
+  - Milestones at 3, 7, 14, 30, 50, 100, 200 and 365 days are celebrated.
+  - An evening reminder (20:00 by default) warns when the streak is at risk.
+- **More colour.** Every sidebar tab has its own colour. Page headers and key figures are tinted to match. The dark theme can use a navy, deep purple, forest, wine, slate or black background (Settings → Appearance → Dark background).
+
+Changed
+- Streaks now count days that reach the daily focus goal instead of any day with tracked time, so an existing streak may show lower. Lower the goal in Settings to count shorter days.
+- The dark theme now uses the navy background by default; choose *Black* in Settings for the previous look.
+
 ## 0.4.0 — 2026-11-13
 
 Added
