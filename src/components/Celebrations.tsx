@@ -5,6 +5,8 @@ import { EMPTY_DAY, achievementsFor, levelTitle, questsFor, tokensEarned, xpForL
 import { chime, confetti, popXp, useCelebrate, type Burst } from "@/lib/celebrate";
 import { toast } from "@/lib/notify";
 import { useGame } from "@/pages/Rewards";
+import { useStreak } from "./Streak";
+import { MILESTONES } from "@/domain/streak";
 import { useData } from "@/store/data";
 import { navigate, useUi } from "@/store/ui";
 import { Button } from "./ui";
@@ -80,6 +82,25 @@ export function Celebrations() {
     } else if (sounds) chime("xp");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [g.totals.xp]);
+
+  // Streak: celebrate the moment today's goal is reached, louder on milestone days.
+  const streak = useStreak();
+  const prevStreak = useRef<{ day: string; done: boolean } | null>(null);
+  useEffect(() => {
+    const p = prevStreak.current;
+    prevStreak.current = { day: today, done: streak.todayDone };
+    if (!p || p.day !== today || p.done || !streak.todayDone) return;
+    if ((MILESTONES as readonly number[]).includes(streak.current)) {
+      toast(tr("{0}-day streak!", streak.current), tr("A new streak milestone. Keep the fire going."), "ok");
+      confetti("big");
+      if (sounds) chime("level");
+    } else {
+      toast(tr("Streak extended to {0} days", streak.current), tr("Today's focus goal is done."), "ok");
+      confetti("small");
+      if (sounds) chime("quest");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [streak.todayDone, today]);
 
   return (
     <>

@@ -1,5 +1,7 @@
 import { tr } from "@/i18n";
-import { BarChart3, BookOpen, Coins, Moon, Sun, Trophy, CalendarDays, CheckSquare, Folder, Inbox, LayoutDashboard, PanelLeftClose, PanelLeftOpen, Pause, Play, Plus, Repeat2, Search, Settings, Square, Target, Timer, Users } from "lucide-react";
+import { Coins, Moon, Sun, PanelLeftClose, PanelLeftOpen, Pause, Play, Plus, Search, Square } from "lucide-react";
+import { PAGE_ICON, tabVar } from "./pageMeta";
+import { StreakFlame } from "./Streak";
 import { fmtClock } from "@/domain/dates";
 import { isRunning, remainingMs } from "@/domain/timer";
 import { isOverdue } from "@/domain/projects";
@@ -30,9 +32,12 @@ function LevelChip({ compact }: { compact: boolean }) {
           <span className="tabular flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-2xs text-accent-ink">{g.level.level}</span>
           {levelTitle(g.level.level)}
         </span>
-        <span className="tabular inline-flex items-center gap-1 text-ink-2">
-          <Coins size={11} className="text-warn" />
-          {g.tokens}
+        <span className="tabular inline-flex items-center gap-2 text-ink-2">
+          <StreakFlame size={12} />
+          <span className="inline-flex items-center gap-1">
+            <Coins size={11} className="text-warn" />
+            {g.tokens}
+          </span>
         </span>
       </div>
       <Progress value={g.level.fraction} className="mt-1.5" />
@@ -41,20 +46,40 @@ function LevelChip({ compact }: { compact: boolean }) {
   );
 }
 
-const ITEMS: Array<{ page: Page; label: string; icon: typeof Inbox }> = [
-  { page: "dashboard", label: tr("Dashboard"), icon: LayoutDashboard },
-  { page: "inbox", label: tr("Inbox"), icon: Inbox },
-  { page: "tasks", label: tr("My Tasks"), icon: CheckSquare },
-  { page: "projects", label: tr("Projects"), icon: Folder },
-  { page: "calendar", label: tr("Calendar"), icon: CalendarDays },
-  { page: "focus", label: tr("Focus"), icon: Timer },
-  { page: "habits", label: tr("Habits"), icon: Repeat2 },
-  { page: "goals", label: tr("Goals"), icon: Target },
-  { page: "analytics", label: tr("Analytics"), icon: BarChart3 },
-  { page: "rewards", label: tr("Rewards"), icon: Trophy },
-  { page: "journal", label: tr("Journal"), icon: BookOpen },
-  { page: "friends", label: tr("Social"), icon: Users },
+const ITEMS: Array<{ page: Page; label: string }> = [
+  { page: "dashboard", label: tr("Dashboard") },
+  { page: "inbox", label: tr("Inbox") },
+  { page: "tasks", label: tr("My Tasks") },
+  { page: "projects", label: tr("Projects") },
+  { page: "calendar", label: tr("Calendar") },
+  { page: "focus", label: tr("Focus") },
+  { page: "habits", label: tr("Habits") },
+  { page: "goals", label: tr("Goals") },
+  { page: "analytics", label: tr("Analytics") },
+  { page: "rewards", label: tr("Rewards") },
+  { page: "journal", label: tr("Journal") },
+  { page: "friends", label: tr("Social") },
 ];
+
+/** A sidebar tab in its page colour: coloured icon always, tinted background and an edge bar when active. */
+function NavButton({ p, label, active, collapsed, count, className, onClick }: { p: Page; label: string; active: boolean; collapsed: boolean; count?: number; className?: string; onClick: () => void }) {
+  const Icon = PAGE_ICON[p];
+  return (
+    <button
+      type="button"
+      title={collapsed ? label : undefined}
+      aria-current={active ? "page" : undefined}
+      onClick={onClick}
+      style={{ ...tabVar(p), ...(active ? { background: "rgb(var(--tab) / 0.16)" } : {}) }}
+      className={cx("relative flex h-8 items-center gap-2.5 rounded text-sm transition-colors", collapsed ? "justify-center" : "px-2", active ? "font-medium text-ink" : "text-ink-2 hover:bg-hover/70 hover:text-ink", className)}
+    >
+      {active && <span className="absolute inset-y-1.5 start-0 w-[3px] rounded-full" style={{ background: "rgb(var(--tab))" }} aria-hidden />}
+      <Icon size={15} className="shrink-0" style={{ color: "rgb(var(--tab))" }} />
+      {!collapsed && <span className="flex-1 truncate text-start">{label}</span>}
+      {!collapsed && !!count && <span className="tabular rounded-full px-1.5 text-xs" style={{ background: "rgb(var(--tab) / 0.16)", color: "rgb(var(--tab))" }}>{count}</span>}
+    </button>
+  );
+}
 
 export function TimerChip({ compact }: { compact?: boolean }) {
   const timer = useTimer((s) => s.timer);
@@ -129,34 +154,14 @@ export function Sidebar() {
         </button>
       </div>
       <div className="min-h-0 flex-1 space-y-px overflow-y-auto px-2">
-        {ITEMS.filter((i) => gamified || i.page !== "rewards").map(({ page: p, label, icon: Icon }) => (
-          <button
-            key={p}
-            type="button"
-            title={collapsed ? label : undefined}
-            aria-current={page === p ? "page" : undefined}
-            onClick={() => navigate(p)}
-            className={cx("flex h-8 w-full items-center gap-2.5 rounded text-sm transition-colors", collapsed ? "justify-center" : "px-2", page === p ? "bg-hover font-medium text-ink" : "text-ink-2 hover:bg-hover/70 hover:text-ink")}
-          >
-            <Icon size={15} className="shrink-0" />
-            {!collapsed && <span className="flex-1 text-start">{label}</span>}
-            {!collapsed && !!counts[p] && <span className="tabular text-xs text-ink-3">{counts[p]}</span>}
-          </button>
+        {ITEMS.filter((i) => gamified || i.page !== "rewards").map(({ page: p, label }) => (
+          <NavButton key={p} p={p} label={label} active={page === p} collapsed={collapsed} count={counts[p]} className="w-full" onClick={() => navigate(p)} />
         ))}
       </div>
       {gamified && <LevelChip compact={collapsed} />}
       <TimerChip compact={collapsed} />
       <div className={cx("flex gap-1 border-t border-line p-2", collapsed && "flex-col items-center")}>
-        <button
-          type="button"
-          title={collapsed ? tr("Settings") : undefined}
-          aria-current={page === "settings" ? "page" : undefined}
-          onClick={() => navigate("settings")}
-          className={cx("flex h-8 min-w-0 flex-1 items-center gap-2.5 rounded text-sm", collapsed ? "w-8 flex-none justify-center" : "px-2", page === "settings" ? "bg-hover font-medium text-ink" : "text-ink-2 hover:bg-hover/70 hover:text-ink")}
-        >
-          <Settings size={15} />
-          {!collapsed && tr("Settings")}
-        </button>
+        <NavButton p="settings" label={tr("Settings")} active={page === "settings"} collapsed={collapsed} className={cx("min-w-0 flex-1", collapsed && "w-8 flex-none")} onClick={() => navigate("settings")} />
         <IconButton label={isDark ? tr("Switch to light mode") : tr("Switch to dark mode")} className="!h-8 !w-8" onClick={() => void attempt(() => setSetting("theme", isDark ? "light" : "dark"))}>
           {isDark ? <Sun size={15} /> : <Moon size={15} />}
         </IconButton>

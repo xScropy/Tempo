@@ -1,5 +1,5 @@
 import { tn, tr } from "@/i18n";
-import { AlertTriangle, Clock, Maximize2, Minimize2, Pause, Pencil, PictureInPicture2, Play, Plus, RotateCcw, SkipForward, Square, Trash2, Volume2, VolumeX } from "lucide-react";
+import { AlertTriangle, Clock, LayoutGrid, Maximize2, Minimize2, Pause, Pencil, PictureInPicture2, Play, Plus, RotateCcw, SkipForward, Square, Trash2, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { isTauri } from "@/db/driver";
 import { addDays, atTime, dateOfMs, dayStartMs, fmtClock, fmtDate, fmtDuration, timeOf, todayStr } from "@/domain/dates";
@@ -7,9 +7,10 @@ import { findOverlaps, overlaps, totalSeconds } from "@/domain/time";
 import { isRunning, remainingMs, type TimerMode } from "@/domain/timer";
 import type { FocusSession, TimeEntry } from "@/domain/types";
 import { attempt } from "@/lib/notify";
-import { setMiniWindow } from "@/lib/platform";
+import { setMiniWindow, startWindowDrag } from "@/lib/platform";
+import { FlipClock } from "@/components/FlipClock";
 import { setNoiseVolume, startNoise, stopNoise } from "@/lib/noise";
-import { addManualEntry, deleteEntry, deleteSession, updateEntry, updateSession, updateTask } from "@/store/actions";
+import { addManualEntry, deleteEntry, deleteSession, setSetting, updateEntry, updateSession, updateTask } from "@/store/actions";
 import { useData } from "@/store/data";
 import { byId, intervals, sessionSeconds } from "@/store/selectors";
 import { extendSession, pauseSession, restartSession, resumeSession, skipBreak, startSession, stopSession, timerElapsed, useTimer } from "@/store/timer";
@@ -44,7 +45,13 @@ function Setup() {
       <div className="flex justify-center">
         <Segmented value={mode} onChange={setMode} options={(Object.keys(MODE_LABEL) as TimerMode[]).map((m) => ({ value: m, label: MODE_LABEL[m] }))} />
       </div>
-      <div className="tabular my-8 text-center text-[72px] font-semibold leading-none tracking-tight">{mode === "stopwatch" ? "0:00" : fmtClock(minutes[mode] * 60)}</div>
+      {settings.timerStyle === "flip" ? (
+        <div className="my-8 flex justify-center">
+          <FlipClock value={mode === "stopwatch" ? "00:00" : fmtClock(minutes[mode] * 60)} />
+        </div>
+      ) : (
+        <div className="tabular my-8 text-center text-[72px] font-semibold leading-none tracking-tight">{mode === "stopwatch" ? "0:00" : fmtClock(minutes[mode] * 60)}</div>
+      )}
       <div className="space-y-3">
         {mode !== "stopwatch" && (
           <Field label={tr("Length (minutes)")} hint={mode === "pomodoro" ? tr("Followed by a {0}-minute break; a {1}-minute break after every {2} sessions.", settings.shortBreakMin, settings.longBreakMin, settings.longBreakEvery) : undefined}>
@@ -91,6 +98,7 @@ function Running() {
   const project = useData((s) => (timer.projectId ? byId(s.projects).get(timer.projectId) : undefined));
   const target = useData((s) => (timer.targetId ? s.targets.find((t) => t.id === timer.targetId) : undefined));
   const focusMode = useUi((s) => s.focusMode);
+  const timerStyle = useData((s) => s.settings.timerStyle);
   const [noise, setNoise] = useState(false);
   const [volume, setVolume] = useState(0.4);
   const remaining = remainingMs(timer, now);
@@ -111,7 +119,13 @@ function Running() {
           {fraction != null && <circle cx="150" cy="150" r={R} fill="none" stroke={isBreak ? "rgb(var(--ink-3))" : "rgb(var(--accent))"} strokeWidth="4" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - fraction)} />}
         </svg>
         <div className="text-center">
-          <div role="timer" aria-live="off" className={cx("tabular text-[64px] font-semibold leading-none tracking-tight", !running && "text-ink-3")}>{fmtClock((remaining ?? elapsed) / 1000)}</div>
+          {timerStyle === "flip" ? (
+            <div role="timer" aria-live="off">
+              <FlipClock value={fmtClock((remaining ?? elapsed) / 1000)} dim={!running} />
+            </div>
+          ) : (
+            <div role="timer" aria-live="off" className={cx("tabular text-[64px] font-semibold leading-none tracking-tight", !running && "text-ink-3")}>{fmtClock((remaining ?? elapsed) / 1000)}</div>
+          )}
           <div className="mt-2 text-sm text-ink-2">{!running ? tr("Paused") : remaining != null ? tr("{0} elapsed", fmtClock(elapsed / 1000)) : tr("Counting up")}</div>
         </div>
       </div>
@@ -171,6 +185,9 @@ function Running() {
           {noise ? <Volume2 size={15} /> : <VolumeX size={15} />}
         </IconButton>
         {noise && <input type="range" min={0} max={1} step={0.05} value={volume} aria-label={tr("Ambient sound volume")} onChange={(e) => (setVolume(Number(e.target.value)), setNoiseVolume(Number(e.target.value)))} className="w-24 accent-[rgb(var(--accent))]" />}
+        <IconButton label={timerStyle === "flip" ? tr("Show a digital clock") : tr("Show a flip clock")} active={timerStyle === "flip"} onClick={() => void attempt(() => setSetting("timerStyle", timerStyle === "flip" ? "digital" : "flip"))}>
+          <LayoutGrid size={15} />
+        </IconButton>
         <IconButton label={focusMode ? tr("Leave focus mode (Esc)") : tr("Focus mode — hide everything else")} active={focusMode} onClick={() => useUi.setState({ focusMode: !focusMode })}>
           {focusMode ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
         </IconButton>
@@ -191,33 +208,131 @@ function Running() {
   );
 }
 
-/** Compact always-on-top timer shown when the window is shrunk to mini mode. */
+/** Window size, kept current while the user drags the mini window bigger or smaller. */
+function useWindowSize() {
+  const [size, setSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  useEffect(() => {
+    const on = () => setSize({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  return size;
+}
+
+/**
+ * Always-on-top timer shown when the window is shrunk to mini mode. It adapts
+ * to the window: down to a 50×50 bubble with the minutes left and a progress
+ * ring, more controls coming back as the window grows.
+ */
 export function MiniTimer() {
   const timer = useTimer((s) => s.timer);
   const elapsed = useTimer(timerElapsed);
   const now = useTimer((s) => s.now);
+  const timerStyle = useData((s) => s.settings.timerStyle);
   const task = useData((s) => (timer?.taskId ? byId(s.tasks).get(timer.taskId) : undefined));
+  const { w, h } = useWindowSize();
   const restore = () => void attempt(() => setMiniWindow(false)).then(() => useUi.setState({ mini: false }));
   const running = timer ? isRunning(timer) : false;
-  return (
-    <div className="flex h-full flex-col items-center justify-center gap-1 bg-surface px-3" data-tauri-drag-region>
-      <div className="max-w-full truncate text-xs text-ink-2">{!timer ? tr("No active session") : timer.phase !== "focus" ? tr("Break") : (task?.title ?? (timer.objective || tr("Quick focus")))}</div>
-      <div className={cx("tabular text-[40px] font-semibold leading-none", !running && "text-ink-3")}>{timer ? fmtClock(((remainingMs(timer, now) ?? elapsed) as number) / 1000) : "--:--"}</div>
-      <div className="mt-1 flex gap-1">
-        {timer && (
-          <>
-            <IconButton label={running ? tr("Pause") : tr("Resume")} onClick={() => void attempt(running ? pauseSession : resumeSession)}>
-              {running ? <Pause size={14} /> : <Play size={14} />}
-            </IconButton>
+  const remaining = timer ? remainingMs(timer, now) : null;
+  const shown = remaining ?? elapsed;
+  const fraction = timer?.plannedMs ? Math.min(1, elapsed / timer.plannedMs) : null;
+  const isBreak = !!timer && timer.phase !== "focus";
+  const ringColor = isBreak ? "rgb(var(--ok))" : "rgb(var(--accent))";
+  const toggle = () => timer && void attempt(running ? pauseSession : resumeSession);
+  const label = !timer ? tr("No active session") : isBreak ? tr("Break") : (task?.title ?? (timer.objective || tr("Quick focus")));
+  const side = Math.min(w, h);
+
+  // Borderless window: hold the pointer anywhere (outside a button) to move it.
+  const drag = (e: React.PointerEvent) => {
+    if (e.button === 0 && !(e.target as HTMLElement).closest("button")) void startWindowDrag().catch(() => undefined);
+  };
+
+  const ring = (px: number, stroke: number) => {
+    const r = (px - stroke) / 2;
+    const c = 2 * Math.PI * r;
+    return (
+      <svg viewBox={`0 0 ${px} ${px}`} width={px} height={px} className="absolute inset-0 -rotate-90" aria-hidden>
+        <circle cx={px / 2} cy={px / 2} r={r} fill="none" stroke="rgb(var(--line))" strokeWidth={stroke} />
+        {fraction != null && <circle cx={px / 2} cy={px / 2} r={r} fill="none" stroke={ringColor} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - fraction)} />}
+      </svg>
+    );
+  };
+
+  // Tiny: a round bubble with the minutes left. Click pauses/resumes, double-click restores.
+  if (side < 110) {
+    const px = Math.max(40, side - 4);
+    const mins = timer ? Math.max(0, remaining != null ? Math.ceil(shown / 60_000) : Math.floor(shown / 60_000)) : null;
+    return (
+      <div className="flex h-full items-center justify-center overflow-hidden bg-bg" onPointerDown={drag} onDoubleClick={restore} title={`${label} · ${tr("Double-click for the full window")}`}>
+        <button
+          type="button"
+          aria-label={running ? tr("Pause") : tr("Resume")}
+          onClick={toggle}
+          onDoubleClick={(e) => (e.stopPropagation(), restore())}
+          className="relative flex shrink-0 items-center justify-center rounded-full bg-surface"
+          style={{ width: px, height: px }}
+        >
+          {ring(px, Math.max(3, px / 12))}
+          <span className={cx("tabular relative font-bold leading-none", !running && "text-ink-3")} style={{ fontSize: Math.round(px * (mins != null && mins >= 100 ? 0.3 : 0.4)), color: running ? ringColor : undefined }}>
+            {mins ?? "–"}
+          </span>
+        </button>
+      </div>
+    );
+  }
+
+  const controls = (
+    <div className="flex gap-1">
+      {timer && (
+        <>
+          <IconButton label={running ? tr("Pause") : tr("Resume")} onClick={toggle}>
+            {running ? <Pause size={14} /> : <Play size={14} />}
+          </IconButton>
+          {w >= 160 && (
             <IconButton label={tr("Stop")} onClick={() => void attempt(stopSession)}>
               <Square size={13} />
             </IconButton>
-          </>
-        )}
-        <IconButton label={tr("Back to full window")} onClick={restore}>
-          <Maximize2 size={14} />
-        </IconButton>
+          )}
+        </>
+      )}
+      <IconButton label={tr("Back to full window")} onClick={restore}>
+        <Maximize2 size={14} />
+      </IconButton>
+    </div>
+  );
+  const clock = timer ? fmtClock(shown / 1000) : "--:--";
+
+  // Medium: ring + clock + controls.
+  if (w < 260 || h < 150) {
+    const px = Math.min(h - 36, w - 16, 140);
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-1 overflow-hidden bg-surface" onPointerDown={drag} onDoubleClick={restore}>
+        <div className="relative flex items-center justify-center" style={{ width: px, height: px }}>
+          {ring(px, 4)}
+          <span className={cx("tabular relative font-semibold leading-none", !running && "text-ink-3")} style={{ fontSize: Math.max(12, Math.round(px / (clock.length > 5 ? 5 : 3.8))) }}>
+            {clock}
+          </span>
+        </div>
+        {controls}
       </div>
+    );
+  }
+
+  // Large: title, big clock and all controls.
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-1 overflow-hidden bg-surface px-3" onPointerDown={drag}>
+      <div className="max-w-full truncate text-xs text-ink-2">{label}</div>
+      {timerStyle === "flip" && h >= 170 ? (
+        <FlipClock value={clock} size="md" dim={!running} />
+      ) : (
+        <div className={cx("tabular text-[40px] font-semibold leading-none", !running && "text-ink-3")}>{clock}</div>
+      )}
+      {fraction != null && (
+        <div className="mt-1 h-1 w-full max-w-[220px] overflow-hidden rounded-full bg-hover">
+          <div className="h-full rounded-full" style={{ width: `${fraction * 100}%`, background: ringColor }} />
+        </div>
+      )}
+      <div className="mt-1">{controls}</div>
     </div>
   );
 }

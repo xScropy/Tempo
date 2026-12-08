@@ -150,3 +150,80 @@ html[lang="ar"] code, html[lang="ar"] kbd { font-family: "Cascadia Mono", "JetBr
 .dark[data-accent="purple"] { --accent: 178 154 246; }
 .dark[data-accent="orange"] { --accent: 240 162 92; }
 .dark[data-accent="graphite"] { --accent: 206 206 200; }
+
+/* ---- flip clock ----------------------------------------------------------- */
+.flip-card { position: relative; width: var(--fw); height: var(--fh); font-size: var(--fs); font-weight: 700; perspective: calc(var(--fh) * 4); }
+.flip-half {
+  position: absolute; left: 0; right: 0; height: 50%; overflow: hidden;
+  background-color: rgb(var(--surface));
+  background-image: linear-gradient(180deg, rgb(var(--accent) / 0.22), rgb(var(--accent) / 0.10));
+  color: rgb(var(--ink));
+  box-shadow: inset 0 0 0 1px rgb(var(--accent) / 0.25);
+  backface-visibility: hidden;
+}
+.flip-half.top { top: 0; border-radius: 8px 8px 0 0; transform-origin: 50% 100%; }
+.flip-half.bottom { bottom: 0; border-radius: 0 0 8px 8px; transform-origin: 50% 0; background-image: linear-gradient(180deg, rgb(var(--accent) / 0.14), rgb(var(--accent) / 0.06)); }
+.flip-half > span { display: block; height: var(--fh); line-height: var(--fh); text-align: center; }
+.flip-half.bottom > span { transform: translateY(-50%); }
+.flip-card::after { content: ""; position: absolute; left: 0; right: 0; top: calc(50% - 0.5px); height: 1px; background: rgb(var(--bg) / 0.7); z-index: 3; }
+.flip-flap-top { z-index: 2; animation: flip-top 300ms ease-in forwards; }
+.flip-flap-bottom { z-index: 2; transform: rotateX(90deg); animation: flip-bottom 300ms ease-out 300ms forwards; }
+@keyframes flip-top { from { transform: rotateX(0deg); } to { transform: rotateX(-90deg); } }
+@keyframes flip-bottom { from { transform: rotateX(90deg); } to { transform: rotateX(0deg); } }
+.flip-sep { font-size: var(--fs); font-weight: 700; line-height: var(--fh); color: rgb(var(--accent)); padding: 0 1px; }
+.dark .flip-half { background-color: rgb(var(--raised)); }
+
+/* ---- tab colours ------------------------------------------------------------ */
+/* One hue per page: sidebar icons, active tab, page header gradient and icon chip. */
+:root {
+  --tab-dashboard: 79 70 229;
+  --tab-inbox: 2 132 199;
+  --tab-tasks: 37 99 235;
+  --tab-projects: 180 108 0;
+  --tab-calendar: 8 145 178;
+  --tab-focus: 220 38 38;
+  --tab-habits: 22 163 74;
+  --tab-goals: 234 88 12;
+  --tab-analytics: 124 58 237;
+  --tab-rewards: 202 138 4;
+  --tab-journal: 219 39 119;
+  --tab-friends: 13 148 136;
+  --tab-settings: 100 116 139;
+}
+.dark {
+  --tab-dashboard: 129 140 248;
+  --tab-inbox: 56 189 248;
+  --tab-tasks: 96 165 250;
+  --tab-projects: 251 191 36;
+  --tab-calendar: 34 211 238;
+  --tab-focus: 248 113 113;
+  --tab-habits: 74 222 128;
+  --tab-goals: 251 146 60;
+  --tab-analytics: 167 139 250;
+  --tab-rewards: 250 204 21;
+  --tab-journal: 244 114 182;
+  --tab-friends: 45 212 191;
+  --tab-settings: 148 163 184;
+}
+.page-header { background-image: linear-gradient(90deg, rgb(var(--tab) / 0.16), rgb(var(--tab) / 0.04) 55%, transparent); }
+.tab-chip { background: rgb(var(--tab) / 0.16); color: rgb(var(--tab)); }
+.stat-tone { border-top: 3px solid rgb(var(--tone)); padding-top: 6px; }
+.stat-tone .stat-value { color: rgb(var(--tone)); }
+@media print { .page-header { background-image: none; } }
+
+/* ---- dark background tints --------------------------------------------------- */
+.dark[data-tint="navy"] {
+  --bg: 14 20 38; --surface: 22 30 54; --raised: 11 16 31; --hover: 36 47 80; --line: 40 52 86; --line-strong: 62 76 116;
+}
+.dark[data-tint="purple"] {
+  --bg: 25 17 40; --surface: 35 25 56; --raised: 20 13 33; --hover: 54 40 82; --line: 58 44 88; --line-strong: 84 66 122;
+}
+.dark[data-tint="forest"] {
+  --bg: 13 29 24; --surface: 20 41 34; --raised: 10 23 19; --hover: 32 61 51; --line: 36 66 56; --line-strong: 56 94 80;
+}
+.dark[data-tint="wine"] {
+  --bg: 36 15 24; --surface: 50 22 34; --raised: 29 11 19; --hover: 74 36 52; --line: 78 40 56; --line-strong: 110 60 80;
+}
+.dark[data-tint="slate"] {
+  --bg: 22 27 34; --surface: 31 37 46; --raised: 17 21 27; --hover: 47 55 68; --line: 51 60 73; --line-strong: 75 86 102;
+}

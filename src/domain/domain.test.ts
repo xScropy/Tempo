@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { addDays, addMonths, atTime, diffDays, parseDuration, startOfWeek, fmtDuration } from "./dates";
 import { describeRule, occurrencesBetween, type RecurrenceRule } from "./recurrence";
-import { estimationStats, findOverlaps, secondsByDay, secondsByGroup, totalSeconds, unionSeconds } from "./time";
+import { estimationStats, findOverlaps, monthlyTotals, secondsByDay, secondsByGroup, totalSeconds, unionSeconds } from "./time";
+import { goalMetDays, missedDaysToFreeze, nextMilestone, streakState } from "./streak";
 import { closeSegment, detectGap, discardGap, dueAt, elapsedMs, extendTimer, isDue, nextPhase, pauseTimer, remainingMs, resumeTimer, startTimer } from "./timer";
 import { projectHealth, projectProgress, projectSubtree, type ProgressTask } from "./projects";
 import { periodRange, weeklyStatus } from "./targets";
@@ -390,5 +391,46 @@ describe("Arabic input", () => {
     expect(parseDuration("1 س 30 د")).toBe(5400);
     expect(parseDuration("نص ساعة")).toBe(1800);
     expect(parseDuration("كلام")).toBeNull();
+  });
+});
+
+describe("daily-goal streaks", () => {
+  const met = (...d: string[]) => new Set(d);
+  it("counts kept days and ignores an unfinished today", () => {
+    const m = met("2026-03-01", "2026-03-02", "2026-03-03");
+    expect(streakState({ metDays: m, frozenDays: [], today: "2026-03-04" })).toMatchObject({ current: 3, longest: 3, todayDone: false, atRisk: true });
+    expect(streakState({ metDays: m, frozenDays: [], today: "2026-03-05" })).toMatchObject({ current: 0, longest: 3, atRisk: false });
+    expect(streakState({ metDays: met(...m, "2026-03-04"), frozenDays: [], today: "2026-03-04" })).toMatchObject({ current: 4, todayDone: true, atRisk: false });
+  });
+  it("frozen days bridge a gap without adding to it", () => {
+    const m = met("2026-03-01", "2026-03-02", "2026-03-04");
+    const s = streakState({ metDays: m, frozenDays: ["2026-03-03"], today: "2026-03-04" });
+    expect(s.current).toBe(3);
+    expect(s.history.get("2026-03-03")).toBe("frozen");
+    expect(streakState({ metDays: m, frozenDays: [], today: "2026-03-04" }).current).toBe(1);
+  });
+  it("only freezes a gap it can fully cover after a live streak", () => {
+    const m = met("2026-03-01", "2026-03-02");
+    expect(missedDaysToFreeze({ metDays: m, frozenDays: [], today: "2026-03-04", freezes: 2 })).toEqual(["2026-03-03"]);
+    expect(missedDaysToFreeze({ metDays: m, frozenDays: [], today: "2026-03-05", freezes: 2 })).toEqual(["2026-03-03", "2026-03-04"]);
+    expect(missedDaysToFreeze({ metDays: m, frozenDays: [], today: "2026-03-05", freezes: 1 })).toEqual([]);
+    expect(missedDaysToFreeze({ metDays: m, frozenDays: [], today: "2026-03-03", freezes: 2 })).toEqual([]);
+    expect(missedDaysToFreeze({ metDays: met(), frozenDays: [], today: "2026-03-03", freezes: 2 })).toEqual([]);
+  });
+  it("applies the daily goal and milestones", () => {
+    expect([...goalMetDays(new Map([["2026-03-01", 1500], ["2026-03-02", 1499]]), 1500)]).toEqual(["2026-03-01"]);
+    expect(nextMilestone(0)).toBe(3);
+    expect(nextMilestone(7)).toBe(14);
+    expect(nextMilestone(400)).toBe(500);
+  });
+});
+
+describe("monthly totals", () => {
+  it("rolls days up into months with their best day", () => {
+    const r = monthlyTotals(new Map([["2026-02-27", 600], ["2026-03-01", 3600], ["2026-03-09", 7200], ["2026-03-10", 0]]));
+    expect(r).toEqual([
+      { month: "2026-02", seconds: 600, activeDays: 1, bestDay: "2026-02-27", bestDaySeconds: 600 },
+      { month: "2026-03", seconds: 10800, activeDays: 2, bestDay: "2026-03-09", bestDaySeconds: 7200 },
+    ]);
   });
 });

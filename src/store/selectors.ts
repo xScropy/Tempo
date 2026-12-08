@@ -6,6 +6,7 @@ import type { FocusSession, Goal, HabitEntry, Project, Task, TimeEntry } from "@
 import { isDone as habitDone, isScheduled, type HabitDay } from "@/domain/habits";
 import { EMPTY_DAY, levelFor, tokensEarned, totalsOf, type DayActivity, type GameTotals } from "@/domain/game";
 import { secondsByDay } from "@/domain/time";
+import { goalMetDays, streakState, type StreakState } from "@/domain/streak";
 import type { Habit, Redemption } from "@/domain/types";
 
 export type EntryInterval = TimeEntry & Interval;
@@ -191,7 +192,7 @@ export function gameState(s: { entries: TimeEntry[]; tasks: Task[]; sessions: Fo
     if (!v) days.set(d, (v = { ...EMPTY_DAY }));
     return v;
   };
-  for (const [d, seconds] of secondsByDay(intervals(s.entries), -Infinity, Infinity)) day(d).focusSeconds = seconds;
+  for (const [d, seconds] of focusByDay(s.entries)) day(d).focusSeconds = seconds;
   for (const t of s.tasks) if (t.status === "completed" && t.completed_at != null) day(todayStr(new Date(t.completed_at))).tasksCompleted++;
   for (const x of s.sessions) if (x.status === "completed") day(todayStr(new Date(x.started_at))).sessionsCompleted++;
   for (const h of s.habits) {
@@ -205,4 +206,29 @@ export function gameState(s: { entries: TimeEntry[]; tasks: Task[]; sessions: Fo
   const spent = s.redemptions.reduce((a, r) => a + r.cost, 0);
   const earned = tokensEarned(totals.xp);
   return { days, totals, level: levelFor(totals.xp), tokensEarned: earned, tokensSpent: spent, tokens: earned - spent };
+}
+
+const dayCache = new WeakMap<TimeEntry[], Map<DateStr, number>>();
+/** All-time focus seconds per local day (cached per entries array). */
+export function focusByDay(entries: TimeEntry[]): Map<DateStr, number> {
+  let v = dayCache.get(entries);
+  if (!v) {
+    v = secondsByDay(intervals(entries), -Infinity, Infinity);
+    dayCache.set(entries, v);
+  }
+  return v;
+}
+
+export interface StreakInfo extends StreakState {
+  goalSeconds: number;
+  todaySeconds: number;
+  metDays: Set<DateStr>;
+}
+
+/** Daily-goal streak (frozen days keep it alive). */
+export function streakInfo(s: { entries: TimeEntry[]; settings: { dailyGoalMin: number; frozenDays: string[] } }, today: DateStr): StreakInfo {
+  const perDay = focusByDay(s.entries);
+  const goalSeconds = Math.max(1, s.settings.dailyGoalMin) * 60;
+  const metDays = goalMetDays(perDay, goalSeconds);
+  return { ...streakState({ metDays, frozenDays: s.settings.frozenDays, today }), goalSeconds, todaySeconds: perDay.get(today) ?? 0, metDays };
 }

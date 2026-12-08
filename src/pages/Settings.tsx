@@ -7,13 +7,15 @@ import { PRIORITY_LABEL, STATUS_LABEL } from "@/domain/types";
 import { attempt, notify, toast } from "@/lib/notify";
 import { backups, pickTextFile, registerQuickCapture, saveFile, type BackupInfo } from "@/lib/platform";
 import { deleteCategory, deleteTag, exportAll, importAll, saveCategory, setSetting, toCsv } from "@/store/actions";
-import { ACCENTS, data, reload, useData, type Accent, type Settings } from "@/store/data";
+import { ACCENTS, DARK_TINTS, data, reload, useData, type Accent, type DarkTint, type Settings } from "@/store/data";
 import { taskSeconds } from "@/store/selectors";
 import { restoreTimer } from "@/store/timer";
 import { confirmDialog, openQuickAdd } from "@/store/ui";
 import { Badge, Button, Checkbox, Field, IconButton, Input, PageHeader, Section, Segmented, Select , cx } from "@/components/ui";
 
 const ACCENT_LABEL: Record<Accent, string> = { teal: "Teal", green: "Green", blue: "Blue", purple: "Purple", pink: "Pink", rose: "Deep pink", orange: "Orange", brown: "Brown", graphite: "Graphite" };
+const TINT_LABEL: Record<DarkTint, string> = { navy: "Navy", purple: "Deep purple", forest: "Forest", wine: "Wine", slate: "Slate", black: "Black" };
+const TINT_SWATCH: Record<DarkTint, [string, string]> = { navy: ["#0e1426", "#161e36"], purple: ["#191128", "#231938"], forest: ["#0d1d18", "#142922"], wine: ["#240f18", "#321622"], slate: ["#161b22", "#1f252e"], black: ["#181817", "#1f1f1e"] };
 const ACCENT_SWATCH: Record<Accent, string> = { teal: "#1f6f5c", green: "#1e783a", blue: "#215eba", purple: "#6c3ebe", pink: "#c72479", rose: "#96164a", orange: "#b05008", brown: "#7a4a2b", graphite: "#3e3e3c" };
 
 function Num({ k, label, min, max, hint }: { k: keyof Settings; label: string; min: number; max: number; hint?: string }) {
@@ -175,6 +177,31 @@ export function SettingsPage() {
               </div>
             </div>
             <div className="flex items-center gap-4 border-t border-line px-3 py-3">
+              <span className="text-sm text-ink-2">{tr("Dark background")}</span>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={tr("Dark background")}>
+                {DARK_TINTS.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    role="radio"
+                    aria-checked={settings.darkTint === t}
+                    aria-label={tr(TINT_LABEL[t])}
+                    title={tr(TINT_LABEL[t])}
+                    onClick={() => void attempt(() => setSetting("darkTint", t))}
+                    className={cx("flex h-7 w-7 items-center justify-center rounded-full border border-white/20 text-white", settings.darkTint === t && "ring-2 ring-ink ring-offset-2 ring-offset-surface")}
+                    style={{ background: `linear-gradient(135deg, ${TINT_SWATCH[t][1]}, ${TINT_SWATCH[t][0]})` }}
+                  >
+                    {settings.darkTint === t && <Check size={14} strokeWidth={3} />}
+                  </button>
+                ))}
+              </div>
+              <span className="text-xs text-ink-3">{tr("Used by the dark theme")}</span>
+            </div>
+            <div className="flex items-center gap-4 border-t border-line px-3 py-3">
+              <span className="text-sm text-ink-2">{tr("Focus clock")}</span>
+              <Segmented value={settings.timerStyle} onChange={(v) => void attempt(() => setSetting("timerStyle", v))} options={[{ value: "flip", label: tr("Flip cards") }, { value: "digital", label: tr("Digital") }]} />
+            </div>
+            <div className="flex items-center gap-4 border-t border-line px-3 py-3">
               <span className="text-sm text-ink-2">{tr("Language")}</span>
               <Select
                 className="!w-44"
@@ -201,6 +228,17 @@ export function SettingsPage() {
                 <Toggle k="rewardSounds" label={tr("Play a short chime when XP is earned")} />
               </div>
             </div>
+            {settings.gamification && (
+              <div className="grid grid-cols-2 items-end gap-3 border-t border-line px-3 py-3">
+                <Num k="dailyGoalMin" label={tr("Daily focus goal (minutes)")} min={5} max={600} hint={tr("A streak day counts once you focus this long.")} />
+                <Field label={tr("Streak reminder")} hint={tr("A notification if today's goal is not met yet.")}>
+                  <div className="flex items-center gap-3">
+                    <Toggle k="streakReminder" label={tr("Remind me at")} />
+                    <Input type="time" className="!w-32" aria-label={tr("Streak reminder time")} disabled={!settings.streakReminder} value={settings.streakReminderTime} onChange={(e) => e.target.value && void attempt(() => setSetting("streakReminderTime", e.target.value))} />
+                  </div>
+                </Field>
+              </div>
+            )}
           </Section>
 
           <Section title={tr("Week and targets")}>

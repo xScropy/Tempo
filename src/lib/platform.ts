@@ -66,7 +66,27 @@ export async function setMiniWindow(on: boolean): Promise<void> {
   const { getCurrentWindow, LogicalSize } = await import("@tauri-apps/api/window");
   const w = getCurrentWindow();
   await w.setAlwaysOnTop(on);
-  await w.setSize(on ? new LogicalSize(320, 180) : new LogicalSize(1280, 820));
+  if (on) {
+    // The mini timer can be dragged down to a 50×50 bubble, so it drops the title bar too.
+    await w.setDecorations(false);
+    await w.setResizable(true);
+    await w.setMinSize(new LogicalSize(MINI_MIN, MINI_MIN));
+    await w.setSize(new LogicalSize(220, 130));
+  } else {
+    await w.setDecorations(true);
+    await w.setMinSize(new LogicalSize(320, 180));
+    await w.setSize(new LogicalSize(1280, 820));
+  }
+}
+
+/** Smallest size of the mini timer window, in logical pixels. */
+export const MINI_MIN = 50;
+
+/** Moves the borderless mini window while the pointer is held (desktop app only). */
+export async function startWindowDrag(): Promise<void> {
+  if (!isTauri()) return;
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  await getCurrentWindow().startDragging();
 }
 
 let registered: string | null = null;

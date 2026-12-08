@@ -16,6 +16,8 @@ export interface WidgetConfig {
 
 export const ACCENTS = ["teal", "green", "blue", "purple", "pink", "rose", "orange", "brown", "graphite"] as const;
 export type Accent = (typeof ACCENTS)[number];
+export const DARK_TINTS = ["navy", "purple", "forest", "wine", "slate", "black"] as const;
+export type DarkTint = (typeof DARK_TINTS)[number];
 
 export interface Settings {
   theme: "system" | "light" | "dark";
@@ -46,6 +48,20 @@ export interface Settings {
   /** levels, tokens, quests and rewards */
   gamification: boolean;
   rewardSounds: boolean;
+  /** focus minutes a day needs for the streak */
+  dailyGoalMin: number;
+  /** streak freezes owned (bought with tokens) */
+  streakFreezes: number;
+  /** past days a freeze was used on */
+  frozenDays: string[];
+  /** evening reminder when the streak is at risk */
+  streakReminder: boolean;
+  /** "HH:MM" */
+  streakReminderTime: string;
+  /** look of the big focus clock */
+  timerStyle: "digital" | "flip";
+  /** background tint used by the dark theme */
+  darkTint: DarkTint;
   /** identity on the social server; the token is a secret and is never exported */
   social: { url: string; userId: string; token: string; host: boolean; port: number } | null;
   socialPrefs: {
@@ -100,6 +116,13 @@ export const DEFAULT_SETTINGS: Settings = {
   lastAutoBackup: 0,
   gamification: true,
   rewardSounds: true,
+  dailyGoalMin: 25,
+  streakFreezes: 0,
+  frozenDays: [],
+  streakReminder: true,
+  streakReminderTime: "20:00",
+  timerStyle: "flip",
+  darkTint: "navy",
   social: null,
   socialPrefs: { notify: { requests: true, friendActivity: true, challenges: true, rooms: true, cheers: true }, muted: [], quietFrom: "", quietTo: "", dndWhileFocusing: true, idleMinutes: 5, followRoomTimer: true },
   share: { focusTime: true, sessions: true, tasksCompleted: true, streak: true, goals: false },

@@ -7,7 +7,8 @@ import { confetti } from "@/lib/celebrate";
 import { attempt, toast } from "@/lib/notify";
 import { archiveReward, redeemReward, saveReward } from "@/store/actions";
 import { useData } from "@/store/data";
-import { focusStreak, gameState } from "@/store/selectors";
+import { gameState } from "@/store/selectors";
+import { StreakCard, useStreak } from "@/components/Streak";
 import { confirmDialog, useUi } from "@/store/ui";
 import { Badge, Button, IconButton, Input, PageHeader, Progress, Section, Stat, cx } from "@/components/ui";
 
@@ -36,8 +37,8 @@ export function RewardsPage() {
   const active = rewards.filter((r) => !r.archived_at);
   const week = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)).map((d) => ({ d, xp: dayXp(g.days.get(d) ?? EMPTY_DAY) }));
   const maxXp = Math.max(60, ...week.map((w) => w.xp));
-  const entries = useData((s) => s.entries);
-  const streak = useMemo(() => focusStreak(entries, today), [entries, today]);
+  const st = useStreak();
+  const streak = st.current;
   const todayXp = dayXp(day);
   // The cheapest reward still out of reach is the next thing to work toward.
   const next = active.filter((r) => r.cost > g.tokens).sort((a, b) => a.cost - b.cost)[0];
@@ -74,17 +75,18 @@ export function RewardsPage() {
                   <span className="font-semibold text-ink">{g.level.into}</span> / {g.level.needed}{" "}{tr("XP ·")}{" "}<span className="text-accent">{g.level.needed - g.level.into}{" "}{tr("XP")}</span>{" "}{tr("to level")}{" "}{g.level.level + 1}
                 </div>
                 <div className="mt-3 grid grid-cols-3 gap-3">
-                  <Stat label={tr("Today")} value={<span className={todayXp > 0 ? "text-accent" : undefined}>+{todayXp}</span>} sub={tr("XP earned")} />
-                  <Stat label={tr("Total XP")} value={g.totals.xp.toLocaleString(LOCALE)} />
+                  <Stat tone="green" label={tr("Today")} value={<span className={todayXp > 0 ? "text-accent" : undefined}>+{todayXp}</span>} sub={tr("XP earned")} />
+                  <Stat tone="violet" label={tr("Total XP")} value={g.totals.xp.toLocaleString(LOCALE)} />
                   <Stat
+                    tone="orange"
                     label={tr("Focus streak")}
                     value={
                       <span className="inline-flex items-center gap-1.5">
-                        <Flame size={18} className={streak > 0 ? "flame text-warn" : "text-ink-3"} />
+                        <Flame size={18} className={st.todayDone ? "flame text-warn" : streak > 0 ? "text-warn/60" : "text-ink-3"} fill={st.todayDone ? "currentColor" : "none"} />
                         {streak} d
                       </span>
                     }
-                    sub={tr("best {0} d", g.totals.bestFocusStreak)}
+                    sub={tr("best {0} d", st.longest)}
                   />
                 </div>
               </div>
@@ -115,6 +117,8 @@ export function RewardsPage() {
               <div className="tabular mt-2 text-2xs text-ink-3">{g.tokensEarned}{" "}{tr("earned ·")}{" "}{g.tokensSpent}{" "}{tr("spent")}</div>
             </div>
           </div>
+
+          <StreakCard />
 
           <div className="grid gap-4 md:grid-cols-2">
             <Section title={tr("Today's quests")} action={<span className="text-xs text-ink-2">+{XP_RULES.perQuest}{" "}{tr("XP each")}</span>}>

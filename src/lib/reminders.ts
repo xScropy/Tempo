@@ -5,7 +5,7 @@ import { addDays, atTime, fmtDate, timeOf, todayStr } from "@/domain/dates";
 import { isDone, isScheduled } from "@/domain/habits";
 import { isOpen } from "@/domain/types";
 import { data } from "@/store/data";
-import { habitDays } from "@/store/selectors";
+import { habitDays, streakInfo } from "@/store/selectors";
 import { notify } from "./notify";
 
 interface Due {
@@ -43,6 +43,16 @@ export function dueReminders(now: number, s = data()): Due[] {
     }
     for (const m of s.milestones) {
       if (m.due_date === today && !m.completed_at) out.push({ key: `milestone:${m.id}:${today}`, kind: "deadline", title: tr("Milestone due today: {0}", m.title), body: s.projects.find((p) => p.id === m.project_id)?.name ?? "" });
+    }
+  }
+  if (s.settings.gamification && s.settings.streakReminder && s.settings.streakReminderTime) {
+    const at = atTime(today, s.settings.streakReminderTime);
+    if (at <= now && at > now - 4 * HOUR) {
+      const st = streakInfo(s, today);
+      if (st.atRisk) {
+        const left = Math.max(1, Math.ceil((st.goalSeconds - st.todaySeconds) / 60));
+        out.push({ key: `streak:${today}`, kind: "streak", title: tr("Your {0}-day streak is at risk", st.current), body: tr("Focus {0} more minutes today to keep it.", left) });
+      }
     }
   }
   return out;

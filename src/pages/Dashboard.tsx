@@ -10,7 +10,7 @@ import { isOpen } from "@/domain/types";
 import { attempt } from "@/lib/notify";
 import { checkInHabit, setSetting } from "@/store/actions";
 import { useData, WIDGETS, type WidgetConfig } from "@/store/data";
-import { byId, nextOccurrenceOnly, focusStreak, habitDays, intervals, projectSeconds, targetSeconds, weekRange } from "@/store/selectors";
+import { byId, nextOccurrenceOnly, habitDays, intervals, projectSeconds, targetSeconds, weekRange } from "@/store/selectors";
 import { startSession } from "@/store/timer";
 import { navigate, openQuickAdd, openTask, useUi } from "@/store/ui";
 import { TaskList } from "@/components/task-bits";
@@ -18,6 +18,7 @@ import { Button, IconButton, PageHeader, Progress, Section, Stat, cx } from "@/c
 import { EMPTY_DAY, XP_RULES, questsFor } from "@/domain/game";
 import { HealthBadge, projectStats } from "./Projects";
 import { useGame } from "./Rewards";
+import { StreakFlame, useStreak } from "@/components/Streak";
 
 const None = ({ children }: { children: React.ReactNode }) => <div className="px-3 py-5 text-center text-sm text-ink-2">{children}</div>;
 
@@ -297,6 +298,7 @@ export function DashboardPage() {
   const events = useData((s) => s.events);
   const projects = useData((s) => s.projects);
   const [editing, setEditing] = useState(false);
+  const streak = useStreak();
   const layout = settings.dashboard;
   const name = useData((s) => s.profile?.display_name);
   const hour = new Date().getHours();
@@ -317,7 +319,6 @@ export function DashboardPage() {
       doneToday, remaining, scheduled: scheduled.length, planned,
       focusToday: totalSeconds(all, dayFrom, dayTo),
       pomodoros: sessions.filter((s) => s.status === "completed" && s.started_at >= dayFrom && s.started_at < dayTo).length,
-      streak: focusStreak(entries, today),
       week: totalSeconds(all, from, to),
       weekDue: weekTop.length,
       weekDone: weekTop.filter((t) => t.status === "completed").length,
@@ -357,21 +358,21 @@ export function DashboardPage() {
           <div className="rounded-md border border-line bg-surface px-4 py-3">
             <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-2">{tr("Today")}</div>
             <div className="grid grid-cols-3 gap-x-4 gap-y-3">
-              <Stat label={tr("Tasks done")} value={m.doneToday} sub={tr("{0} remaining", m.remaining)} />
-              <Stat label={tr("Focus time")} value={fmtDuration(m.focusToday)} sub={m.planned ? tr("{0} planned", fmtDuration(m.planned)) : tr("nothing planned")} />
-              <Stat label={tr("Sessions")} value={m.pomodoros} sub={tr("completed")} />
-              <Stat label={tr("Scheduled")} value={m.scheduled} sub={tr("tasks on the calendar")} />
-              <Stat label={tr("Focus streak")} value={tn(m.streak, "day")} sub={tr("days with tracked focus")} />
+              <Stat tone="blue" label={tr("Tasks done")} value={m.doneToday} sub={tr("{0} remaining", m.remaining)} />
+              <Stat tone="red" label={tr("Focus time")} value={fmtDuration(m.focusToday)} sub={m.planned ? tr("{0} planned", fmtDuration(m.planned)) : tr("nothing planned")} />
+              <Stat tone="violet" label={tr("Sessions")} value={m.pomodoros} sub={tr("completed")} />
+              <Stat tone="cyan" label={tr("Scheduled")} value={m.scheduled} sub={tr("tasks on the calendar")} />
+              <Stat tone="orange" label={tr("Focus streak")} value={<StreakFlame size={18} />} sub={streak.todayDone ? tr("today's goal met") : streak.atRisk ? tr("{0} min left today", Math.ceil((streak.goalSeconds - streak.todaySeconds) / 60)) : tr("daily goal: {0} min", settings.dailyGoalMin)} />
             </div>
           </div>
           <div className="rounded-md border border-line bg-surface px-4 py-3">
             <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-2">{tr("This week")}</div>
             <div className="grid grid-cols-3 gap-x-4 gap-y-3">
-              <Stat label={tr("Hours worked")} value={fmtDuration(m.week)} sub={wk ? tr("of {0} target", fmtDuration(weekTarget)) : tr("no weekly target set")} />
-              <Stat label={tr("Remaining")} value={wk ? fmtDuration(wk.remainingSeconds) : "—"} sub={wk ? (wk.met ? tr("target reached") : wk.onTrack ? tr("on track") : tr("behind pace")) : <button type="button" className="underline" onClick={() => navigate("settings")}>{tr("set a target")}</button>} />
-              <Stat label={tr("Week's tasks")} value={m.weekDue ? `${Math.round((m.weekDone / m.weekDue) * 100)}%` : "—"} sub={tr("{0} of {1} due this week", m.weekDone, m.weekDue)} />
-              <Stat label={tr("Active projects")} value={m.activeProjects} />
-              <Stat label={tr("Due within 3 days")} value={m.dueSoon} sub={tr("open tasks")} />
+              <Stat tone="red" label={tr("Hours worked")} value={fmtDuration(m.week)} sub={wk ? tr("of {0} target", fmtDuration(weekTarget)) : tr("no weekly target set")} />
+              <Stat tone="indigo" label={tr("Remaining")} value={wk ? fmtDuration(wk.remainingSeconds) : "—"} sub={wk ? (wk.met ? tr("target reached") : wk.onTrack ? tr("on track") : tr("behind pace")) : <button type="button" className="underline" onClick={() => navigate("settings")}>{tr("set a target")}</button>} />
+              <Stat tone="green" label={tr("Week's tasks")} value={m.weekDue ? `${Math.round((m.weekDone / m.weekDue) * 100)}%` : "—"} sub={tr("{0} of {1} due this week", m.weekDone, m.weekDue)} />
+              <Stat tone="gold" label={tr("Active projects")} value={m.activeProjects} />
+              <Stat tone="pink" label={tr("Due within 3 days")} value={m.dueSoon} sub={tr("open tasks")} />
             </div>
             {wk && <Progress value={wk.progress} tone={wk.met ? "ok" : wk.onTrack ? "accent" : "warn"} className="mt-3" />}
           </div>

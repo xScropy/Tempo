@@ -11,7 +11,8 @@ import {
   type TaskFilter, type TaskInput, type JournalEntry, type FocusSession, isOpen,
 } from "@/domain/types";
 import { data, mutate, reload, type Settings } from "./data";
-import { gameState } from "./selectors";
+import { gameState, streakInfo } from "./selectors";
+import { FREEZE_COST, MAX_FREEZES, missedDaysToFreeze } from "@/domain/streak";
 
 const now = () => Date.now();
 /** How far ahead recurring occurrences are materialised. */
@@ -510,6 +511,39 @@ export async function redeemReward(id: string): Promise<void> {
   const { tokens } = gameState(st);
   if (tokens < reward.cost) throw new Error(tr("You need {0} for this", tn(reward.cost - tokens, "more token")));
   await mutate([insertStmt("reward_redemptions", { id: newId(), reward_id: id, title: reward.title, cost: reward.cost, redeemed_at: now() })], ["reward_redemptions"]);
+}
+
+// ---- streak freezes ---------------------------------------------------------
+
+const settingStmt = (key: keyof Settings, value: unknown): Statement => ({
+  sql: "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+  params: [key, JSON.stringify(value), now()],
+});
+
+/** Buys one streak freeze with tokens; recorded as a redemption so the balance stays derived. */
+export async function buyStreakFreeze(): Promise<void> {
+  const st = data();
+  const owned = st.settings.streakFreezes;
+  if (owned >= MAX_FREEZES) throw new Error(tr("You can hold at most {0} streak freezes", MAX_FREEZES));
+  const { tokens } = gameState(st);
+  if (tokens < FREEZE_COST) throw new Error(tr("You need {0} for this", tn(FREEZE_COST - tokens, "more token")));
+  await mutate(
+    [insertStmt("reward_redemptions", { id: newId(), reward_id: null, title: tr("Streak freeze"), cost: FREEZE_COST, redeemed_at: now() }), settingStmt("streakFreezes", owned + 1)],
+    ["reward_redemptions", "settings"],
+  );
+}
+
+/** Spends owned freezes on the missed days just before today, so the streak survives. Returns the days frozen. */
+export async function applyStreakFreezes(today: DateStr = todayStr()): Promise<DateStr[]> {
+  const st = data();
+  if (!st.settings.gamification || st.settings.streakFreezes <= 0) return [];
+  const { metDays } = streakInfo(st, today);
+  const days = missedDaysToFreeze({ metDays, frozenDays: st.settings.frozenDays, today, freezes: st.settings.streakFreezes });
+  if (!days.length) return [];
+  // Keep the list bounded: only recent frozen days matter for the live streak and calendar.
+  const frozen = [...st.settings.frozenDays, ...days].sort().slice(-400);
+  await mutate([settingStmt("frozenDays", frozen), settingStmt("streakFreezes", st.settings.streakFreezes - days.length)], ["settings"]);
+  return days;
 }
 
 // ---- export / import --------------------------------------------------------

@@ -7,7 +7,7 @@ import { attempt, reportError } from "@/lib/notify";
 import { backups, registerQuickCapture, setMiniWindow } from "@/lib/platform";
 import { checkReminders } from "@/lib/reminders";
 import { initSocial } from "@/social/client";
-import { generateOccurrences, setSetting } from "@/store/actions";
+import { applyStreakFreezes, generateOccurrences, setSetting } from "@/store/actions";
 import { data, reload, useData } from "@/store/data";
 import { pauseSession, restoreTimer, resumeSession, startSession, tick, useTimer } from "@/store/timer";
 import { PAGES, navigate, openQuickAdd, openSearch, openTask, useUi, type Page } from "@/store/ui";
@@ -51,6 +51,7 @@ async function bootOnce() {
     return;
   }
   useData.setState({ ready: true });
+  void applyStreakFreezes().catch(reportError);
   initSocial();
   const s = data().settings;
   void registerQuickCapture(s.quickCaptureShortcut, () => openQuickAdd()).catch(() => undefined);
@@ -62,9 +63,13 @@ async function bootOnce() {
 function useTheme() {
   const theme = useData((s) => s.settings.theme);
   const accent = useData((s) => s.settings.accent);
+  const tint = useData((s) => s.settings.darkTint);
   useEffect(() => {
     document.documentElement.dataset.accent = accent;
   }, [accent]);
+  useEffect(() => {
+    document.documentElement.dataset.tint = tint;
+  }, [tint]);
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => document.documentElement.classList.toggle("dark", theme === "dark" || (theme === "system" && mq.matches));
@@ -87,6 +92,7 @@ function useLoops(ready: boolean) {
         if (today !== useUi.getState().today) {
           useUi.setState({ today });
           void generateOccurrences(today).catch(reportError);
+          void applyStreakFreezes(today).catch(reportError);
         }
       }
     };

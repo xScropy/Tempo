@@ -157,3 +157,28 @@ export function estimationStats(samples: EstimateSample[]): EstimationStats {
     accuracy,
   };
 }
+
+export interface MonthTotal {
+  /** "YYYY-MM" */
+  month: string;
+  seconds: number;
+  /** days in the month with any tracked time */
+  activeDays: number;
+  bestDay: DateStr | null;
+  bestDaySeconds: number;
+}
+
+/** Rolls per-day totals up into calendar months (sorted, oldest first). */
+export function monthlyTotals(perDay: Map<DateStr, number>): MonthTotal[] {
+  const out = new Map<string, MonthTotal>();
+  for (const [d, s] of perDay) {
+    if (s <= 0) continue;
+    const key = d.slice(0, 7);
+    const m = out.get(key) ?? { month: key, seconds: 0, activeDays: 0, bestDay: null, bestDaySeconds: 0 };
+    m.seconds += s;
+    m.activeDays++;
+    if (s > m.bestDaySeconds) (m.bestDay = d), (m.bestDaySeconds = s);
+    out.set(key, m);
+  }
+  return [...out.values()].sort((a, b) => a.month.localeCompare(b.month));
+}

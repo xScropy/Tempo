@@ -1,12 +1,12 @@
 import { isRtl, tn, tr } from "@/i18n";
 import { Printer } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { addDays, addMonths, dateOfMs, dayStartMs, diffDays, fmtDate, fmtDuration, fromDateStr, startOfMonth, startOfWeek, weekdayName, type DateStr } from "@/domain/dates";
+import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { addDays, addMonths, dateOfMs, dayStartMs, diffDays, fmtDate, fmtDuration, fromDateStr, monthName, startOfMonth, startOfWeek, weekdayName, type DateStr } from "@/domain/dates";
 import { consistency } from "@/domain/habits";
-import { estimationStats, secondsByDay, secondsByGroup, secondsByHour, totalSeconds } from "@/domain/time";
+import { estimationStats, monthlyTotals, secondsByDay, secondsByGroup, secondsByHour, totalSeconds } from "@/domain/time";
 import { useData } from "@/store/data";
-import { byId, habitDays, intervals, taskSeconds } from "@/store/selectors";
+import { byId, focusByDay, habitDays, intervals, taskSeconds } from "@/store/selectors";
 import { useUi } from "@/store/ui";
 import { Button, Empty, PageHeader, Section, Segmented, Select, Stat, cx } from "@/components/ui";
 
@@ -45,6 +45,19 @@ function ChartTip({ active, payload, label }: { active?: boolean; payload?: Arra
           {p.name}: <span className="text-ink">{fmtDuration(p.value * 3600)}</span>
         </div>
       ))}
+    </div>
+  );
+}
+
+function MonthTip({ active, payload }: { active?: boolean; payload?: Array<{ payload: { label: string; key: string; seconds: number; activeDays: number; bestDay: string | null; bestDaySeconds: number } }> }) {
+  const p = active ? payload?.[0]?.payload : undefined;
+  if (!p) return null;
+  return (
+    <div className="rounded border border-line bg-surface px-2.5 py-1.5 text-xs shadow-pop">
+      <div className="mb-0.5 font-medium">{p.label} {p.key.slice(0, 4)}</div>
+      <div className="tabular text-ink-2">{tr("Total")}: <span className="text-ink">{fmtDuration(p.seconds)}</span></div>
+      <div className="tabular text-ink-2">{tr("Active days")}: <span className="text-ink">{p.activeDays}</span></div>
+      {p.bestDay && <div className="tabular text-ink-2">{tr("Best day")}: <span className="text-ink">{fmtDuration(p.bestDaySeconds)}</span> ({fmtDate(p.bestDay, "")})</div>}
     </div>
   );
 }
@@ -131,7 +144,33 @@ export function AnalyticsPage() {
       .map((t) => ({ id: t.id, title: t.title, estimated: t.estimated_seconds!, actual: actual.get(t.id)! }))
       .sort((a, b) => Math.abs(b.actual - b.estimated) - Math.abs(a.actual - a.estimated));
 
-    return { inRange, total, plannedTotal, series, weekly, sessions, completedSessions, sessionTotal, completed, dueInRange, dueDone, estRows, est: estimationStats(estRows), byHour: secondsByHour(inRange.map((e) => ({ start: Math.max(e.start, from), end: Math.min(e.end, to) }))) };
+    // Each day's full total (all sessions and manual entries), not just its longest session.
+    const sessionsByDay = new Map<DateStr, { count: number; longest: number }>();
+    const perSession = new Map<string, { day: DateStr; seconds: number }>();
+    for (const e of inRange) {
+      if (!e.session_id) continue;
+      const v = perSession.get(e.session_id) ?? { day: dateOfMs(Math.max(e.start, from)), seconds: 0 };
+      v.seconds += (Math.min(e.end, to) - Math.max(e.start, from)) / 1000;
+      perSession.set(e.session_id, v);
+    }
+    for (const { day, seconds } of perSession.values()) {
+      const v = sessionsByDay.get(day) ?? { count: 0, longest: 0 };
+      v.longest = Math.max(v.longest, seconds);
+      sessionsByDay.set(day, v);
+    }
+    for (const x of completedSessions) {
+      const d = dateOfMs(x.started_at);
+      const v = sessionsByDay.get(d) ?? { count: 0, longest: 0 };
+      v.count++;
+      sessionsByDay.set(d, v);
+    }
+    const topDays = [...perDay.entries()]
+      .filter(([, sec]) => sec > 0)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 10)
+      .map(([date, seconds]) => ({ date, seconds, sessions: sessionsByDay.get(date)?.count ?? 0, longest: sessionsByDay.get(date)?.longest ?? 0 }));
+
+    return { topDays, inRange, total, plannedTotal, series, weekly, sessions, completedSessions, sessionTotal, completed, dueInRange, dueDone, estRows, est: estimationStats(estRows), byHour: secondsByHour(inRange.map((e) => ({ start: Math.max(e.start, from), end: Math.min(e.end, to) }))) };
   }, [s.entries, s.tasks, s.events, s.sessions, s.settings.weekStart, from, to, start, end, lastDay]);
 
   const dist = useMemo(() => {
@@ -144,6 +183,20 @@ export function AnalyticsPage() {
     const none = { project: tr("No project"), category: tr("Uncategorised"), task: tr("No task"), tag: tr("Untagged") }[dim];
     return [...secondsByGroup(m.inRange, key, from, to).entries()].map(([k, seconds]) => ({ key: k, label: k === "" ? none : (label(k) ?? tr("(deleted)")), seconds })).sort((a, b) => b.seconds - a.seconds);
   }, [m.inRange, dim, s.projects, s.categories, s.tasks, s.tags, s.taskTags, from, to]);
+
+  const monthly = useMemo(() => {
+    const first = addMonths(startOfMonth(today), -11);
+    const byMonth = new Map(monthlyTotals(focusByDay(s.entries)).map((x) => [x.month, x]));
+    const rows = Array.from({ length: 12 }, (_, i) => {
+      const key = addMonths(first, i).slice(0, 7);
+      const x = byMonth.get(key);
+      const m0 = Number(key.slice(5, 7)) - 1;
+      return { key, label: monthName(m0), Tracked: hours(x?.seconds ?? 0), seconds: x?.seconds ?? 0, activeDays: x?.activeDays ?? 0, bestDay: x?.bestDay ?? null, bestDaySeconds: x?.bestDaySeconds ?? 0 };
+    });
+    const cur = rows[11]!;
+    const prev = rows[10]!;
+    return { rows, cur, prev, change: prev.seconds > 0 ? (cur.seconds - prev.seconds) / prev.seconds : null };
+  }, [s.entries, today]);
 
   const habitRows = useMemo(() => s.habits.filter((h) => !h.archived_at).map((h) => ({ h, c: consistency(h, habitDays(h.id, s.habitEntries), start, end, today) })), [s.habits, s.habitEntries, start, end, today]);
   const peak = m.byHour.reduce((best, v, i) => (v > m.byHour[best]! ? i : best), 0);
@@ -166,14 +219,15 @@ export function AnalyticsPage() {
         <div className="hidden text-lg font-semibold print:block">{tr("Tempo report ·")}{" "}{RANGE_LABEL[rangeKey]} ({start} – {end})</div>
         {!hasData && <Empty title={tr("Nothing to analyse in this period yet")} body={tr("Reports are built only from time you actually tracked and tasks you actually completed. Run a focus session or pick another period.")} />}
 
-        <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-md border border-line bg-surface px-4 py-3 md:grid-cols-4 xl:grid-cols-7">
-          <Stat label={tr("Focus time")} value={fmtDuration(m.total)} sub={tr("{0} / day average", fmtDuration(m.total / elapsedDays))} />
-          <Stat label={tr("Planned time")} value={fmtDuration(m.plannedTotal)} sub={tr("scheduled on the calendar")} />
-          <Stat label={tr("Sessions")} value={m.completedSessions.length} sub={tr("{0} interrupted", m.sessions.length - m.completedSessions.length)} />
-          <Stat label={tr("Average session")} value={m.sessions.length ? fmtDuration(m.sessionTotal / m.sessions.length) : "—"} sub={tr("of actual focus")} />
-          <Stat label={tr("Tasks completed")} value={m.completed.length} />
-          <Stat label={tr("Due tasks finished")} value={m.dueInRange.length ? `${Math.round((m.dueDone / m.dueInRange.length) * 100)}%` : "—"} sub={tr("{0} of {1} due so far", m.dueDone, m.dueInRange.length)} />
-          <Stat label={tr("Estimate accuracy")} value={m.est.accuracy == null ? "—" : `${Math.round(m.est.accuracy * 100)}%`} sub={m.est.samples ? tn(m.est.samples, "estimated task") : tr("no estimated tasks done")} />
+        <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-md border border-line bg-surface px-4 py-3 md:grid-cols-4 xl:grid-cols-8">
+          <Stat tone="red" label={tr("Focus time")} value={fmtDuration(m.total)} sub={tr("{0} / day average", fmtDuration(m.total / elapsedDays))} />
+          <Stat tone="cyan" label={tr("Planned time")} value={fmtDuration(m.plannedTotal)} sub={tr("scheduled on the calendar")} />
+          <Stat tone="violet" label={tr("Sessions")} value={m.completedSessions.length} sub={tr("{0} interrupted", m.sessions.length - m.completedSessions.length)} />
+          <Stat tone="indigo" label={tr("Average session")} value={m.sessions.length ? fmtDuration(m.sessionTotal / m.sessions.length) : "—"} sub={tr("of actual focus")} />
+          <Stat tone="gold" label={tr("Best day")} value={m.topDays[0] ? fmtDuration(m.topDays[0].seconds) : "—"} sub={m.topDays[0] ? fmtDate(m.topDays[0].date, today) : tr("no focus yet")} />
+          <Stat tone="blue" label={tr("Tasks completed")} value={m.completed.length} />
+          <Stat tone="green" label={tr("Due tasks finished")} value={m.dueInRange.length ? `${Math.round((m.dueDone / m.dueInRange.length) * 100)}%` : "—"} sub={tr("{0} of {1} due so far", m.dueDone, m.dueInRange.length)} />
+          <Stat tone="teal" label={tr("Estimate accuracy")} value={m.est.accuracy == null ? "—" : `${Math.round(m.est.accuracy * 100)}%`} sub={m.est.samples ? tn(m.est.samples, "estimated task") : tr("no estimated tasks done")} />
         </div>
 
         <Section title={tr("Planned vs. tracked time per {0} (hours)", m.weekly ? tr("week") : tr("day"))}>
@@ -191,6 +245,77 @@ export function AnalyticsPage() {
             </ResponsiveContainer>
           </div>
         </Section>
+
+
+        <div className="grid gap-4 xl:grid-cols-2">
+          <Section
+            title={tr("Monthly performance")}
+            action={
+              <span className="tabular text-xs text-ink-2">
+                {tr("This month")}: <span className="font-medium text-ink">{fmtDuration(monthly.cur.seconds)}</span>
+                {monthly.change != null && (
+                  <span className={cx("ms-1.5", monthly.change >= 0 ? "text-ok" : "text-danger")}>
+                    {monthly.change >= 0 ? "▲" : "▼"} {Math.abs(Math.round(monthly.change * 100))}% {tr("vs last month")}
+                  </span>
+                )}
+              </span>
+            }
+          >
+            <div className="h-[230px] px-2 py-3">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={monthly.rows} barCategoryGap="20%">
+                  <CartesianGrid vertical={false} stroke="rgb(var(--line))" />
+                  <XAxis dataKey="label" reversed={isRtl} tick={axis} tickLine={false} axisLine={{ stroke: "rgb(var(--line-strong))" }} interval={0} />
+                  <YAxis orientation={isRtl ? "right" : "left"} tick={axis} tickLine={false} axisLine={false} width={40} allowDecimals={false} />
+                  <Tooltip content={<MonthTip />} cursor={{ fill: "rgb(var(--hover))", opacity: 0.6 }} />
+                  <Bar dataKey="Tracked" name={tr("Tracked")} radius={[3, 3, 0, 0]} maxBarSize={28} isAnimationActive={false}>
+                    {monthly.rows.map((r, i) => (
+                      <Cell key={r.key} fill={i === 11 ? "rgb(var(--accent))" : "var(--chart-1)"} fillOpacity={i === 11 ? 1 : 0.55} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </Section>
+
+          <Section title={rangeKey === "month" ? tr("Top days this month") : tr("Top days in this period")} action={<span className="text-xs text-ink-3">{tr("total focus per day")}</span>}>
+            {m.topDays.length === 0 ? (
+              <div className="px-3 py-6 text-center text-sm text-ink-2">{tr("No tracked time in this period.")}</div>
+            ) : (
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-line text-start text-xs text-ink-3">
+                    <th className="w-8 px-3 py-1.5 font-medium">#</th>
+                    <th className="px-3 py-1.5 text-start font-medium">{tr("Day")}</th>
+                    <th className="px-3 py-1.5 text-start font-medium">{tr("Total")}</th>
+                    <th className="w-20 px-3 py-1.5 text-end font-medium">{tr("Sessions")}</th>
+                    <th className="w-24 px-3 py-1.5 text-end font-medium">{tr("Longest")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {m.topDays.map((d, i) => (
+                    <tr key={d.date} className="border-b border-line last:border-0">
+                      <td className={cx("tabular px-3 py-1.5 font-semibold", i === 0 ? "text-warn" : "text-ink-3")}>{i + 1}</td>
+                      <td className="whitespace-nowrap px-3 py-1.5">
+                        {fmtDate(d.date, today)}
+                      </td>
+                      <td className="px-3 py-1.5">
+                        <div className="flex items-center gap-2">
+                          <div className="h-2 flex-1 overflow-hidden rounded-sm bg-hover">
+                            <div className="h-full rounded-sm" style={{ width: `${(d.seconds / m.topDays[0]!.seconds) * 100}%`, background: i === 0 ? "rgb(var(--accent))" : "var(--chart-1)" }} />
+                          </div>
+                          <span className="tabular w-16 shrink-0 whitespace-nowrap text-end font-medium">{fmtDuration(d.seconds)}</span>
+                        </div>
+                      </td>
+                      <td className="tabular px-3 py-1.5 text-end text-ink-2">{d.sessions || "—"}</td>
+                      <td className="tabular px-3 py-1.5 text-end text-ink-2">{d.longest ? fmtDuration(d.longest) : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </Section>
+        </div>
 
         <div className="grid gap-4 xl:grid-cols-2">
           <Section

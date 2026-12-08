@@ -7,6 +7,8 @@ import clsx from "clsx";
 import { Check, ChevronDown, ChevronRight, X } from "lucide-react";
 import { forwardRef, useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { fmtDuration, parseDuration } from "@/domain/dates";
+import { useUi } from "@/store/ui";
+import { PAGE_ICON, tabVar } from "./pageMeta";
 
 export const cx = clsx;
 
@@ -316,8 +318,13 @@ export function Empty({ icon, title, body, action }: { icon?: ReactNode; title: 
 }
 
 export function PageHeader({ title, subtitle, children }: { title: ReactNode; subtitle?: ReactNode; children?: ReactNode }) {
+  const page = useUi((s) => s.page);
+  const Icon = PAGE_ICON[page];
   return (
-    <header className="no-print flex min-h-[52px] shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-5 py-2">
+    <header className="page-header no-print flex min-h-[52px] shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-5 py-2" style={tabVar(page)}>
+      <span className="tab-chip flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" aria-hidden>
+        <Icon size={17} />
+      </span>
       <div className="me-auto min-w-0">
         <h1 className="truncate text-lg font-semibold leading-6">{title}</h1>
         {subtitle && <div className="truncate text-xs text-ink-2">{subtitle}</div>}
@@ -339,11 +346,15 @@ export function Section({ title, action, children, className }: { title: ReactNo
   );
 }
 
-export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
+/** Colours a stat can be drawn in (each maps to a page colour). */
+export type StatTone = "red" | "blue" | "violet" | "green" | "orange" | "gold" | "teal" | "pink" | "indigo" | "cyan";
+const TONE_VAR: Record<StatTone, string> = { red: "--tab-focus", blue: "--tab-tasks", violet: "--tab-analytics", green: "--tab-habits", orange: "--tab-goals", gold: "--tab-rewards", teal: "--tab-friends", pink: "--tab-journal", indigo: "--tab-dashboard", cyan: "--tab-calendar" };
+
+export function Stat({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: StatTone }) {
   return (
-    <div className="min-w-0">
+    <div className={cx("min-w-0", tone && "stat-tone")} style={tone ? { ["--tone" as string]: `var(${TONE_VAR[tone]})` } : undefined}>
       <div className="text-xs text-ink-2">{label}</div>
-      <div className="tabular truncate text-xl font-semibold leading-7">{value}</div>
+      <div className="stat-value tabular truncate text-xl font-semibold leading-7">{value}</div>
       {sub && <div className="truncate text-xs text-ink-3">{sub}</div>}
     </div>
   );
